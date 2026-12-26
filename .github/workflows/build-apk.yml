@@ -73,7 +73,7 @@ jobs:
               )
               content, c_compile = re.subn(
                   r'\bcompileSdk(?:Version)?\s*(?:=\s*|\(\s*)[^\n\)]+\)?',
-                  'compileSdk = 35',
+                  'compileSdk = 36',
                   content,
               )
               content, c_min = re.subn(
@@ -100,7 +100,7 @@ jobs:
               )
               content, c_compile = re.subn(
                   r'\bcompileSdk(?:Version)?\s*(?:=\s*)?[^\n}]+',
-                  'compileSdk = 35',
+                  'compileSdk = 36',
                   content,
               )
               content, c_min = re.subn(
