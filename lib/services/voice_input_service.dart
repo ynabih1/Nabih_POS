@@ -102,10 +102,10 @@ class VoiceInputService {
         onSoundLevelChange: (double level) {
           _onSoundLevel?.call(level);
         },
-        localeId: _resolvedLocaleId,
-        listenFor: const Duration(seconds: 25),
-        pauseFor: const Duration(seconds: 3),
         listenOptions: SpeechListenOptions(
+          localeId: _resolvedLocaleId,
+          listenFor: const Duration(seconds: 25),
+          pauseFor: const Duration(seconds: 3),
           listenMode: ListenMode.confirmation,
           partialResults: true,
           cancelOnError: false,
