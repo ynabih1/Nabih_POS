@@ -219,34 +219,81 @@ class VoiceOrderParser {
     'غرام',
   };
 
+  static final RegExp _attachedWawQtyRegex = RegExp(
+    r'(^|\s)و(ربع|نص|نصف|نوص|توم|ثوم|تمن|ثمن|طمن|تلت|ثلث|كيلو|كيلوين|واحد|واحده|اتنين|اثنين|تنين|تلاته|ثلاثه|تلات|ثلاث|اربعه|اربع|خمسه|خمس|سته|ست|سبعه|سبع|تمانيه|ثمانيه|تمان|تسعه|تسع|عشره|عشر|ب|بميه|بمائه|بخمسين|بعشرين|بعشره|بميتين)(?=\s|$)',
+  );
+
+  static final RegExp _attachedWawNumRegex = RegExp(
+    r'(^|\s)و(\d+(?:\.\d+)?)(?=\s|$)',
+  );
+
+  static final RegExp _attachedBaNumRegex = RegExp(
+    r'(^|\s)ب(\d+(?:\.\d+)?)(?=\s|$)',
+  );
+
   static String _nextCartItemId() {
     _idCounter = (_idCounter + 1) & 0xFFFF;
     return 'ci-${DateTime.now().microsecondsSinceEpoch}-$_idCounter';
   }
 
-  static List<String> _tokenize(String rawText) {
+  static Set<String> _collectProductWords(List<ProductModel> products) {
+    final words = <String>{};
+    for (final p in products) {
+      final norm = AppFormatters.normalizeArabic(p.name);
+      for (final w in norm.split(RegExp(r'\s+'))) {
+        if (w.length >= 2) {
+          words.add(w);
+        }
+      }
+    }
+    return words;
+  }
+
+  static List<String> _tokenize(String rawText, List<ProductModel> products) {
     var s = AppFormatters.normalizeArabic(rawText);
     if (s.isEmpty) return const <String>[];
 
+    // فصل حرف "و" الملتصق بالكميات والأوزان والأرقام بحدود متوافقة مع العربية
     s = s.replaceAllMapped(
-      RegExp(r'\bب(\d+(?:\.\d+)?)\b'),
-      (Match m) => 'ب ${m.group(1)}',
+      _attachedWawQtyRegex,
+      (Match m) => '${m.group(1)}و ${m.group(2)}',
     );
     s = s.replaceAllMapped(
-      RegExp(
-        r'\bو(ربع|نص|نصف|نوص|توم|ثوم|تمن|ثمن|طمن|تلت|ثلث|كيلو|كيلوين|اتنين|اثنين|تلاته|ثلاثه|اربعه|خمسه|سته|سبعه|تمانيه|تسعه|عشره|ب|بميه|بمائه|بخمسين|بعشرين|بعشره|بميتين)\b',
-      ),
-      (Match m) => 'و ${m.group(1)}',
+      _attachedWawNumRegex,
+      (Match m) => '${m.group(1)}و ${m.group(2)}',
     );
+    // فصل حرف "ب" الملتصق بالأرقام (مثل "ب50" أو "وب50")
     s = s.replaceAllMapped(
-      RegExp(r'\bو(\d+(?:\.\d+)?)\b'),
-      (Match m) => 'و ${m.group(1)}',
+      _attachedBaNumRegex,
+      (Match m) => '${m.group(1)}ب ${m.group(2)}',
     );
 
-    return s
+    final rawTokens = s
         .split(RegExp(r'\s+'))
         .where((String tok) => tok.isNotEmpty)
         .toList();
+
+    // فصل حرف "و" الملتصق ببداية اسم صنف مسجل (مثل "ولب" -> "و" + "لب")
+    final productWords = _collectProductWords(products);
+    final result = <String>[];
+    for (final tok in rawTokens) {
+      if (tok.startsWith('و') && tok.length >= 3) {
+        final rest = tok.substring(1);
+        final restIsWater = rest == 'ميه' || rest == 'ماء' || rest == 'مياه';
+        final waterInProducts = productWords.contains('ميه') ||
+            productWords.contains('ماء') ||
+            productWords.contains('مياه');
+        if (!productWords.contains(tok) &&
+            (productWords.contains(rest) || (restIsWater && waterInProducts))) {
+          result.add('و');
+          result.add(rest);
+          continue;
+        }
+      }
+      result.add(tok);
+    }
+
+    return result;
   }
 
   static double? _parseNumberToken(String token) {
@@ -255,6 +302,19 @@ class VoiceOrderParser {
       return double.tryParse(token);
     }
     return _arabicNumberWords[token];
+  }
+
+  static double? _fractionValue(String token) {
+    if (token == 'نص' || token == 'نصف' || token == 'نوص') return 0.5;
+    if (token == 'ربع' || token == 'رابع') return 0.25;
+    if (token == 'تمن' ||
+        token == 'ثمن' ||
+        token == 'توم' ||
+        token == 'ثوم' ||
+        token == 'طمن') {
+      return 0.125;
+    }
+    return null;
   }
 
   static _MatchResult? _matchQtyAt(List<String> tokens, int idx) {
@@ -279,31 +339,16 @@ class VoiceOrderParser {
         length: 1,
       );
     }
-    if (t0 == 'كيلو' &&
-        t1 == 'و' &&
-        (t2 == 'نص' || t2 == 'نصف' || t2 == 'نوص')) {
-      return const _MatchResult(
-        entity: _VoiceEntity.qty(_QtyData(mode: _QtyMode.weight, value: 1500)),
-        length: 3,
-      );
-    }
-    if (t0 == 'كيلو' && t1 == 'و' && (t2 == 'ربع' || t2 == 'رابع')) {
-      return const _MatchResult(
-        entity: _VoiceEntity.qty(_QtyData(mode: _QtyMode.weight, value: 1250)),
-        length: 3,
-      );
-    }
-    if (t0 == 'كيلو' &&
-        t1 == 'و' &&
-        (t2 == 'تمن' ||
-            t2 == 'ثمن' ||
-            t2 == 'توم' ||
-            t2 == 'ثوم' ||
-            t2 == 'طمن')) {
-      return const _MatchResult(
-        entity: _VoiceEntity.qty(_QtyData(mode: _QtyMode.weight, value: 1125)),
-        length: 3,
-      );
+    if (t0 == 'كيلو' && t1 == 'و') {
+      final frac = _fractionValue(t2);
+      if (frac != null) {
+        return _MatchResult(
+          entity: _VoiceEntity.qty(
+            _QtyData(mode: _QtyMode.weight, value: ((1 + frac) * 1000).roundToDouble()),
+          ),
+          length: 3,
+        );
+      }
     }
     if (t0 == 'كيلو' && t1 == 'الا' && t2 == 'ربع') {
       return const _MatchResult(
@@ -391,21 +436,19 @@ class VoiceOrderParser {
         );
       }
       if (t1 == 'كيلو') {
-        if (t2 == 'و' && (t3 == 'نص' || t3 == 'نصف' || t3 == 'نوص')) {
-          return _MatchResult(
-            entity: _VoiceEntity.qty(
-              _QtyData(mode: _QtyMode.weight, value: ((num0 + 0.5) * 1000).roundToDouble()),
-            ),
-            length: 4,
-          );
-        }
-        if (t2 == 'و' && (t3 == 'ربع' || t3 == 'رابع')) {
-          return _MatchResult(
-            entity: _VoiceEntity.qty(
-              _QtyData(mode: _QtyMode.weight, value: ((num0 + 0.25) * 1000).roundToDouble()),
-            ),
-            length: 4,
-          );
+        if (t2 == 'و') {
+          final frac = _fractionValue(t3);
+          if (frac != null) {
+            return _MatchResult(
+              entity: _VoiceEntity.qty(
+                _QtyData(
+                  mode: _QtyMode.weight,
+                  value: ((num0 + frac) * 1000).roundToDouble(),
+                ),
+              ),
+              length: 4,
+            );
+          }
         }
         return _MatchResult(
           entity: _VoiceEntity.qty(
@@ -413,6 +456,21 @@ class VoiceOrderParser {
           ),
           length: 2,
         );
+      }
+      // مثل "واحد ونص" أو "اتنين وربع"
+      if (t1 == 'و') {
+        final frac = _fractionValue(t2);
+        if (frac != null) {
+          return _MatchResult(
+            entity: _VoiceEntity.qty(
+              _QtyData(
+                mode: _QtyMode.weight,
+                value: ((num0 + frac) * 1000).roundToDouble(),
+              ),
+            ),
+            length: t3 == 'كيلو' ? 4 : 3,
+          );
+        }
       }
       if (_gramWords.contains(t1)) {
         return _MatchResult(
@@ -503,12 +561,13 @@ class VoiceOrderParser {
         .toList();
     if (phraseWords.isEmpty) return 0;
 
-    final phraseSoft = phraseWords.map(_softPhonetic).join(' ');
-    final prodSoft = prodNorm
+    final prodAllWords = prodNorm
         .split(RegExp(r'\s+'))
         .where((String w) => w.length >= 2)
-        .map(_softPhonetic)
-        .join(' ');
+        .toList();
+
+    final phraseSoft = phraseWords.map(_softPhonetic).join(' ');
+    final prodSoft = prodAllWords.map(_softPhonetic).join(' ');
     if (phraseSoft == prodSoft) return 96;
 
     // رفض العبارات المكونة حصراً من كلمات عامة أو وصفية
@@ -516,9 +575,8 @@ class VoiceOrderParser {
         phraseWords.any((String w) => !_nonProductWords.contains(w));
     if (!hasDistinctiveWord) return 0;
 
-    final prodDistinctiveWords = prodNorm
-        .split(RegExp(r'\s+'))
-        .where((String w) => w.length >= 2 && !_nonProductWords.contains(w))
+    final prodDistinctiveWords = prodAllWords
+        .where((String w) => !_nonProductWords.contains(w))
         .toList();
     if (prodDistinctiveWords.isEmpty) return 0;
 
@@ -550,8 +608,15 @@ class VoiceOrderParser {
         }
       }
 
-      if (wordHit || _nonProductWords.contains(rawW)) {
+      if (wordHit) {
         matched++;
+      } else if (_nonProductWords.contains(rawW)) {
+        // لا نسمح لكلمات الكميات/الأوصاف بالدخول في عبارة الصنف إلا إذا كانت موجودة فعلياً باسمه
+        final existsInProductName =
+            prodAllWords.any((String pw) => _softPhonetic(pw) == w);
+        if (existsInProductName) {
+          matched++;
+        }
       }
     }
 
@@ -567,6 +632,10 @@ class VoiceOrderParser {
     List<ProductModel> products,
   ) {
     if (products.isEmpty) return null;
+
+    // إذا بدأت الكلمة الحالية بكمية/وزن، لا نعتبرها صنفاً إلا إذا كان اسم الصنف يبدأ بها فعلاً
+    final firstIsQty = _matchQtyAt(tokens, idx) != null;
+    final firstSoft = _softPhonetic(tokens[idx]);
 
     _MatchResult? bestMatch;
     final remaining = tokens.length - idx;
@@ -597,11 +666,16 @@ class VoiceOrderParser {
           slice.length > 1 && (lastToken == 'توم' || lastToken == 'ثوم');
 
       for (final prod in products) {
+        final prodNorm = AppFormatters.normalizeArabic(prod.name);
+        if (firstIsQty) {
+          final prodFirst = prodNorm.split(RegExp(r'\s+')).firstOrNull ?? '';
+          if (_softPhonetic(prodFirst) != firstSoft) continue;
+        }
+
         final score = _scoreProductPhrase(phrase, prod);
         if (score <= 0) continue;
 
         if (endsWithBareGarlic) {
-          final prodNorm = AppFormatters.normalizeArabic(prod.name);
           final prodHasGarlic =
               prodNorm.contains('ثوم') || prodNorm.contains('توم');
           if (!prodHasGarlic) continue;
@@ -696,7 +770,7 @@ class VoiceOrderParser {
     required String rawText,
     required List<ProductModel> products,
   }) {
-    final tokens = _tokenize(rawText);
+    final tokens = _tokenize(rawText, products);
     if (tokens.isEmpty || products.isEmpty) return const <CartItemModel>[];
 
     final rawEntities = <_VoiceEntity>[];
