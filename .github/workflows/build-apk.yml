@@ -51,6 +51,100 @@ jobs:
             cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           fi
 
+      - name: Generate custom Nabih POS app icons
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends librsvg2-bin
+
+          cat <<'EOF' > /tmp/nabih_icon_shapes.svg
+          <!-- Handles -->
+          <path d="M 206 202 C 206 96 306 96 306 202" fill="none" stroke="#EAEAEB" stroke-width="22" stroke-linecap="round"/>
+          <!-- Inner top lip / back gusset -->
+          <path d="M 156 170 H 356 L 372 222 H 140 Z" fill="#E4E5E6"/>
+          <!-- Dark cavity slit -->
+          <path d="M 158 188 H 354 L 360 212 H 152 Z" fill="#414346"/>
+          <!-- Left & right folded gusset highlights -->
+          <path d="M 156 170 L 140 222 L 172 200 Z" fill="#F8F8F9"/>
+          <path d="M 356 170 L 372 222 L 340 200 Z" fill="#F8F8F9"/>
+          <!-- Handle front legs tucking into bag -->
+          <rect x="195" y="168" width="22" height="32" rx="4" fill="#EAEAEB"/>
+          <rect x="295" y="168" width="22" height="32" rx="4" fill="#EAEAEB"/>
+          <!-- Main white bag body -->
+          <path d="M 150 200 H 362 L 380 398 Q 381 412 367 412 H 145 Q 131 412 132 398 Z" fill="#FFFFFF"/>
+          <!-- Top side diagonal creases -->
+          <path d="M 156 184 L 184 198 L 154 202 Z" fill="#46484B"/>
+          <path d="M 356 184 L 328 198 L 358 202 Z" fill="#46484B"/>
+          <!-- Receipt paper emerging with zigzag bottom -->
+          <path d="M 186 236 C 186 212 208 198 234 198 H 326 V 378 L 312 364 L 298 378 L 284 364 L 270 378 L 256 364 L 242 378 L 228 364 L 214 378 L 200 364 L 186 378 Z" fill="#FFFFFF"/>
+          <path d="M 186 238 V 378 L 200 364 L 214 378 L 228 364 L 242 378 L 256 364 L 270 378 L 284 364 L 298 378 L 312 364 L 326 378 V 222" fill="none" stroke="#313336" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+          <!-- Receipt folded top flap -->
+          <path d="M 190 238 C 190 212 212 197 238 197 H 322 C 308 214 300 228 296 250 H 204 C 195 250 190 245 190 238 Z" fill="#ECECED"/>
+          <path d="M 206 244 L 286 256 L 298 232" fill="none" stroke="#DCDDE0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Receipt lines -->
+          <rect x="212" y="274" width="88" height="10" rx="2" fill="#37393C"/>
+          <rect x="212" y="294" width="88" height="10" rx="2" fill="#37393C"/>
+          <rect x="212" y="314" width="88" height="10" rx="2" fill="#37393C"/>
+          <rect x="212" y="334" width="54" height="10" rx="2" fill="#37393C"/>
+          EOF
+
+          {
+            echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">'
+            echo '<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">'
+            echo '<stop offset="0%" stop-color="#55575A"/>'
+            echo '<stop offset="50%" stop-color="#35373A"/>'
+            echo '<stop offset="100%" stop-color="#1A1B1D"/>'
+            echo '</linearGradient></defs>'
+            echo '<rect width="512" height="512" fill="url(#bg)"/>'
+            cat /tmp/nabih_icon_shapes.svg
+            echo '</svg>'
+          } > /tmp/nabih_icon_full.svg
+
+          {
+            echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">'
+            echo '<g transform="translate(256, 256) scale(0.86) translate(-256, -256)">'
+            cat /tmp/nabih_icon_shapes.svg
+            echo '</g></svg>'
+          } > /tmp/nabih_icon_fg.svg
+
+          RES_DIR="android/app/src/main/res"
+          rm -f "$RES_DIR"/mipmap-*/ic_launcher*.png "$RES_DIR"/mipmap-anydpi-v26/ic_launcher*.xml
+
+          mkdir -p "$RES_DIR/drawable" "$RES_DIR/mipmap-anydpi-v26"
+
+          cat <<'EOF' > "$RES_DIR/drawable/ic_launcher_background.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <gradient
+                  android:angle="270"
+                  android:startColor="#55575A"
+                  android:centerColor="#35373A"
+                  android:endColor="#1A1B1D"
+                  android:type="linear" />
+          </shape>
+          EOF
+
+          cat <<'EOF' > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background" />
+              <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
+
+          cp "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
+
+          for entry in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+            DENSITY=$(echo "$entry" | cut -d: -f1)
+            ICON_SZ=$(echo "$entry" | cut -d: -f2)
+            FG_SZ=$(echo "$entry" | cut -d: -f3)
+            OUT_DIR="$RES_DIR/mipmap-$DENSITY"
+            mkdir -p "$OUT_DIR"
+            rsvg-convert -w "$ICON_SZ" -h "$ICON_SZ" /tmp/nabih_icon_full.svg -o "$OUT_DIR/ic_launcher.png"
+            cp "$OUT_DIR/ic_launcher.png" "$OUT_DIR/ic_launcher_round.png"
+            rsvg-convert -w "$FG_SZ" -h "$FG_SZ" /tmp/nabih_icon_fg.svg -o "$OUT_DIR/ic_launcher_foreground.png"
+          done
+
       - name: Configure Android SDK versions and applicationId
         run: |
           python3 - <<'PY'
