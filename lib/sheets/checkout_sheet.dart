@@ -201,7 +201,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               M3SegmentItem<OrderType>(
                 value: OrderType.delivery,
                 label: 'دليفري',
-                icon: Symbols.delivery_dining_rounded,
+                icon: Symbols.local_shipping_rounded,
               ),
             ],
           ),
