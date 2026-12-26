@@ -450,7 +450,7 @@ class _HeaderVoiceMicButtonState extends State<HeaderVoiceMicButton>
           if (widget.recording)
             AnimatedBuilder(
               animation: _pulse,
-              builder: (BuildContext _, Widget? __) {
+              builder: (BuildContext _, Widget? _) {
                 final v = _pulse.value;
                 final scale = 0.9 + (0.45 * v);
                 final opacity = (1.0 - v) * 0.45;
@@ -603,7 +603,7 @@ class _VoiceRecordingCapsuleState extends State<VoiceRecordingCapsule>
                         height: 22,
                         child: AnimatedBuilder(
                           animation: _wave,
-                          builder: (BuildContext _, Widget? __) {
+                          builder: (BuildContext _, Widget? _) {
                             const phases = <double>[0.0, 0.22, 0.45, 0.18, 0.36];
                             final boost = (widget.soundLevel.clamp(0.0, 10.0) / 10.0) * 4.0;
                             return Row(
