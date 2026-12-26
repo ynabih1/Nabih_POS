@@ -472,9 +472,11 @@ class M3SegmentedButton<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(9999);
     return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(9999),
+      decoration: BoxDecoration(borderRadius: radius),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
         border: Border.all(color: AppColors.outline, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
@@ -489,53 +491,64 @@ class M3SegmentedButton<T> extends StatelessWidget {
                   color: AppColors.outline,
                 ),
               Expanded(
-                child: Material(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
                   color: items[i].value == selected
                       ? AppColors.primaryContainer
                       : Colors.transparent,
-                  child: InkWell(
-                    onTap: () => onChanged(items[i].value),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          if (items[i].icon != null) ...<Widget>[
-                            Icon(
-                              items[i].icon,
-                              size: 18,
-                              color: items[i].value == selected
-                                  ? AppColors.onPrimaryContainer
-                                  : AppColors.onSurface,
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              items[i].label,
-                              style: items[i].isNumeric
-                                  ? AppTextStyles.num(
-                                      size: 13.5,
-                                      weight: FontWeight.w700,
-                                      color: items[i].value == selected
-                                          ? AppColors.onPrimaryContainer
-                                          : AppColors.onSurface,
-                                    )
-                                  : AppTextStyles.ar(
-                                      size: 13.5,
-                                      weight: FontWeight.w700,
-                                      color: items[i].value == selected
-                                          ? AppColors.onPrimaryContainer
-                                          : AppColors.onSurface,
-                                    ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => onChanged(items[i].value),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
                           ),
-                        ],
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              if (items[i].icon != null) ...<Widget>[
+                                Icon(
+                                  items[i].icon,
+                                  size: 19,
+                                  weight: 500,
+                                  opticalSize: 24,
+                                  fill: 0,
+                                  color: items[i].value == selected
+                                      ? AppColors.onPrimaryContainer
+                                      : AppColors.onSurface,
+                                ),
+                                const SizedBox(width: 7),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  items[i].label,
+                                  style: items[i].isNumeric
+                                      ? AppTextStyles.num(
+                                          size: 13.5,
+                                          weight: FontWeight.w700,
+                                          color: items[i].value == selected
+                                              ? AppColors.onPrimaryContainer
+                                              : AppColors.onSurface,
+                                        )
+                                      : AppTextStyles.ar(
+                                          size: 13.5,
+                                          weight: FontWeight.w700,
+                                          color: items[i].value == selected
+                                              ? AppColors.onPrimaryContainer
+                                              : AppColors.onSurface,
+                                        ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
